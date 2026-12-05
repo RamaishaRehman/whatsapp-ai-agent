@@ -1,7 +1,7 @@
 // Paste a WhatsApp message, get a reply in your voice, approve it, paste it back into WhatsApp.
 import "dotenv/config";
 import readline from "node:readline/promises";
-import { loadProfile } from "./profile.js";
+import { loadProfile, findContact } from "./profile.js";
 import { createAgent } from "./agent.js";
 import { createHistory } from "./history.js";
 import { copyToClipboard } from "./clipboard.js";
@@ -52,7 +52,8 @@ while (true) {
   let hint;
   while (true) {
     process.stdout.write("  Drafting...\r");
-    const r = await agent.draftReply({ from, text, history: history.get(from), hint });
+    const relation = findContact(profile, { name: from, phone: from })?.relation;
+    const r = await agent.draftReply({ from, relation, text, history: history.get(from), hint });
     if (r.error) {
       console.log(`  ! ${r.error}`);
       break;

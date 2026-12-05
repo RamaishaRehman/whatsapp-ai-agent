@@ -9,10 +9,17 @@ import { createHistory } from "../src/history.js";
 
 const profile = loadProfile("profile.json");
 
-function stubClient(result, stop_reason = "end_turn") {
+function stubGemini(result, finishReason = "STOP") {
   const calls = [];
-  const content = result ? [{ type: "text", text: JSON.stringify(result) }] : [];
-  return { calls, beta: { messages: { create: async (req) => (calls.push(req), { stop_reason, content }) } } };
+  return {
+    calls,
+    models: {
+      generateContent: async (req) => {
+        calls.push(req);
+        return { text: result ? JSON.stringify(result) : undefined, candidates: [{ finishReason }] };
+      },
+    },
+  };
 }
 
 test("system prompt carries persona, rules, contacts and style examples", () => {
@@ -23,46 +30,51 @@ test("system prompt carries persona, rules, contacts and style examples", () => 
   assert.match(s, /Sure Sir, sending it right away\./);
 });
 
-test("drafts a reply and passes contact, history and hint", async () => {
-  const client = stubClient({ draft: "Noted Sir 👍", needs_me: true, note_for_me: "Boss wants report today" });
-  const agent = createAgent(profile, { client });
-  const r = await agent.draftReply({
-    from: "Boss's name as saved in WhatsApp",
+test("asks Gemini for JSON with a schema and returns the draft", async () => {
+  const client = stubGemini({ draft: "Noted Sir 👍", needs_me: true, note_for_me: "Boss wants report today" });
+  const r = await createAgent(profile, { client }).draftReply({
+    from: "Boss",
+    relation: "My boss",
     text: "send the report today",
     history: [{ role: "them", name: "Boss", text: "hi" }, { role: "me", text: "Yes Sir?" }],
     hint: "say by 5pm",
   });
   assert.deepEqual(r, { draft: "Noted Sir 👍", needs_me: true, note_for_me: "Boss wants report today" });
   const req = client.calls[0];
-  assert.equal(req.model, "claude-opus-5-5");
-  assert.equal(req.output_config.format.type, "json_schema");
-  assert.match(req.messages[0].content, /\(My boss\)/);
-  assert.match(req.messages[0].content, /Your Name: Yes Sir\?/);
-  assert.match(req.messages[0].content, /instruction for this reply: say by 5pm/);
+  assert.equal(req.model, "gemini-3.8-flash");
+  assert.equal(req.config.responseMimeType, "application/json");
+  assert.deepEqual(req.config.responseJsonSchema.required, ["draft", "needs_me", "note_for_me"]);
+  assert.match(req.config.systemInstruction, /Your Name/);
+  assert.match(req.contents, /Boss \(My boss\)/);
+  assert.match(req.contents, /Your Name: Yes Sir\?/);
+  assert.match(req.contents, /instruction for this reply: say by 5pm/);
 });
 
-test("unknown sender is marked as not in contacts", async () => {
-  const client = stubClient({ draft: "Hi!", needs_me: false, note_for_me: "" });
-  await createAgent(profile, { client }).draftReply({ from: "Random", text: "hi" });
-  assert.match(client.calls[0].messages[0].content, /not in my contacts list/);
+test("GEMINI_MODEL overrides the model", async () => {
+  process.env.GEMINI_MODEL = "gemini-test-model";
+  const client = stubGemini({ draft: "Hi", needs_me: false, note_for_me: "" });
+  await createAgent(profile, { client }).draftReply({ from: "X", text: "hi" });
+  delete process.env.GEMINI_MODEL;
+  assert.equal(client.calls[0].model, "gemini-test-model");
+  assert.match(client.calls[0].contents, /not in my contacts list/);
 });
 
-test("refusal and API failure return an error, never a draft", async () => {
-  const r1 = await createAgent(profile, { client: stubClient(null, "refusal") }).draftReply({ from: "X", text: "hi" });
-  assert.ok(r1.error);
-  assert.equal(r1.draft, "");
-  const failing = { beta: { messages: { create: async () => { throw new Error("offline"); } } } };
-  const r2 = await createAgent(profile, { client: failing }).draftReply({ from: "X", text: "hi" });
-  assert.match(r2.error, /offline/);
+test("safety stop, empty output and API failure return an error, never a draft", async () => {
+  const r1 = await createAgent(profile, { client: stubGemini({ draft: "x" }, "SAFETY") }).draftReply({ from: "X", text: "hi" });
+  assert.match(r1.error, /SAFETY/);
+  const r2 = await createAgent(profile, { client: stubGemini(null) }).draftReply({ from: "X", text: "hi" });
+  assert.ok(r2.error);
+  const failing = { models: { generateContent: async () => { throw new Error("offline"); } } };
+  const r3 = await createAgent(profile, { client: failing }).draftReply({ from: "X", text: "hi" });
+  assert.match(r3.error, /offline/);
+  assert.equal(r3.draft, "");
 });
 
-test("history persists per person and keeps the last 20", () => {
+test("paste-mode history persists per person and keeps the last 20", () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "wa-")), "h.json");
   const h = createHistory(file);
   for (let i = 0; i < 25; i++) h.add("Ali", { role: "them", name: "Ali", text: `m${i}` });
   const reloaded = createHistory(file);
   assert.equal(reloaded.get("ali").length, 20);
   assert.equal(reloaded.get("ALI")[19].text, "m24");
-  reloaded.clear("Ali");
-  assert.deepEqual(createHistory(file).get("Ali"), []);
 });

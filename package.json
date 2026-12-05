@@ -1,18 +1,21 @@
 {
   "name": "whatsapp-ai-agent",
   "version": "1.0.0",
-  "description": "Drafts WhatsApp replies in your voice for 1-to-1 work chats; you approve each one",
+  "description": "WhatsApp assistant on a business number: Gemini drafts replies to colleagues, you approve each from your phone",
   "type": "module",
-  "main": "src/assistant.js",
+  "main": "api/webhook.js",
   "scripts": {
-    "start": "node src/assistant.js",
+    "dev": "node src/dev.js",
+    "paste": "node src/assistant.js",
     "test": "node --test test/"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@google/genai": "^3.7.0",
+    "@upstash/redis": "^1.41.1",
+    "@vercel/functions": "^3.12.1",
     "dotenv": "^18.0.10"
   }
 }

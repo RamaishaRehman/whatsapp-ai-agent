@@ -1,77 +1,95 @@
-# WhatsApp Reply Assistant
+# WhatsApp Assistant (business number + Gemini + Vercel)
 
-Drafts replies to your 1-to-1 work chats **in your own voice**. You check every draft before it goes out; nothing is ever sent by itself.
-
-For each message it:
-- writes a short reply the way you would (your tone, language, "Sir"/"Ma'am", and so on)
-- remembers the recent chat with that person, so replies fit the conversation
-- **flags messages that need you** (boss instructions, approvals, deadlines, money, anything it would have to guess) and writes a safe holding reply such as "Let me check and get back to you"
-
-## How it works
-
-Paste the message you received. The assistant writes the reply and **puts it in the message box of that person's WhatsApp chat**. You read it and press **Send** yourself:
+Your colleagues and boss message a **business WhatsApp number**. The assistant writes a reply in your voice with **Gemini** and sends the draft to **your personal WhatsApp** for approval. Nothing reaches them until you approve it.
 
 ```
-From: Ahmed
-Paste their message:
-> Is sir free today for 10 min?
->
-  ⚠  NEEDS YOU: Ahmed wants 10 minutes with the boss today
-  Draft:  Let me check his schedule and get back to you shortly 👍
-
-  [Enter] put in WhatsApp  ·  e edit  ·  r redo with instructions  ·  s skip:
-  ✓ Draft is in your WhatsApp chat with Ahmed. Check it and press Send.
+Colleague ──> Business number ──> Vercel (this app) ──> Gemini writes a draft
+                                        │
+                     Your personal WhatsApp gets:
+                     ┌────────────────────────────────────┐
+                     │ 💬 Mr. Khan (My boss):              │
+                     │ Send me the Q3 report               │
+                     │ ✍️ Draft: Sure Sir, sending it now. │
+                     │ ⚠️ Boss wants the Q3 report today   │
+                     │   [ ✅ Send ]   [ ⏭️ Skip ]          │
+                     └────────────────────────────────────┘
+                                        │ you tap Send
+Colleague <── Business number <─────────┘
 ```
 
-- **Enter** opens WhatsApp Desktop on that chat with the reply already typed. It uses WhatsApp's official click-to-chat link, so nothing is sent automatically and there's no ban risk. The person needs a `phone` in `profile.json`, or you can type their number at "From". Without a number, the reply is copied to your clipboard for you to paste.
-- Set `WHATSAPP_OPEN=web` in `.env` to open WhatsApp Web in the browser instead of the Desktop app.
-- **r** lets you steer it, e.g. "say yes, 3pm works", and it rewrites the reply in your style.
-- **e** lets you type your own reply, which is still saved to the chat memory.
+**Your choices on each draft:**
+- **✅ Send** sends the draft as it is
+- **⏭️ Skip** sends nothing
+- **Swipe-reply** to the draft with your own text sends your text instead
+- **Swipe-reply** with `redo: say yes, 3pm works` gets a rewritten draft
+- Send **list** to the business number to see every draft still waiting
+
+If someone sends several messages before you approve, their drafts merge into one.
+
+---
 
 ## Setup
 
-Needs Node.js 20 or newer.
+### 1. Business number on Meta
+1. Go to **developers.facebook.com → My Apps → Create app**, choose the **Business** type, and add **WhatsApp**.
+2. **WhatsApp → API Setup**: add your business phone number and verify it with the SMS or call code.
+   - The number **can't stay active in the normal WhatsApp or WhatsApp Business app** once it's on the API. If it's in an app now, delete that WhatsApp account in the app first (Settings → Account → Delete account).
+3. Copy the **Phone number ID** into `WHATSAPP_PHONE_NUMBER_ID`.
+4. Get a **permanent token**: Meta Business Settings → Users → **System users** → Add, assign your app and WhatsApp account, then **Generate token** with `whatsapp_business_messaging` and `whatsapp_business_management`. Put it in `WHATSAPP_TOKEN`.
+5. **App settings → Basic → App secret** goes in `WHATSAPP_APP_SECRET`.
 
+### 2. Gemini key
+Go to **aistudio.google.com/apikey → Create API key** and put it in `GEMINI_API_KEY`.
+
+### 3. Deploy on Vercel
+1. **vercel.com → Add New → Project**, then import this GitHub repo and deploy.
+2. **Storage → Create → Upstash (Redis)** (free plan) and connect it to the project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` automatically. It's needed because Vercel forgets everything between messages.
+3. **Settings → Environment Variables**: add `GEMINI_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WEBHOOK_VERIFY_TOKEN` (any secret word) and `OWNER_PHONE` (your personal number, e.g. `923001234567`).
+4. Add **`PROFILE_JSON`**: paste your filled-in `profile.json` as the value. This keeps your contacts' names and numbers out of GitHub.
+5. **Redeploy** so the variables take effect.
+
+### 4. Connect the webhook
+In Meta, go to **WhatsApp → Configuration → Webhook → Edit**:
+- Callback URL: `https://<your-project>.vercel.app/api/webhook`
+- Verify token: the same `WEBHOOK_VERIFY_TOKEN`
+- **Verify and save**, then subscribe to **messages**
+
+### 5. Start using it
+1. From your **personal** WhatsApp, send `hi` to the business number. You should get "No drafts waiting".
+2. Ask a colleague to message the business number. You'll get the draft with Send and Skip buttons.
+
+---
+
+## WhatsApp's 24-hour rule
+
+WhatsApp lets the business number send normal messages to someone only **within 24 hours of their last message to it**.
+
+- **To you:** send the business number any message once a day (e.g. `list`) so drafts can reach you. Or create a template so it can wake you up:
+  WhatsApp Manager → **Message templates → Create** → category **Utility**, name `draft_waiting`, text *"You have new draft replies waiting. Reply to this message to see them."* Once it's approved, set `OWNER_TEMPLATE=draft_waiting`. Meta may charge a small fee for each template message.
+- **To colleagues:** approve within 24 hours of their message. After that, the bot tells you to reply to them yourself.
+
+## Your profile
+Edit `profile.json` (or `PROFILE_JSON` on Vercel): your name, role, writing style, rules, and **5–10 real replies you've sent** in `style_examples`, which is what makes drafts sound like you. Give contacts a `phone` (country code, no `+`) so the assistant knows who's who. Unknown numbers still get drafts.
+
+## Test on your computer
 ```bash
 npm install
-copy .env.example .env        # macOS/Linux: cp .env.example .env
+copy .env.example .env      # fill it in
+npm run dev                 # http://localhost:3000/api/webhook
+npx ngrok http 3000         # use the https URL + /api/webhook in Meta
 ```
+Set `DRY_RUN=true` to print WhatsApp messages instead of sending them. Without Redis settings, memory is kept in RAM.
 
-1. Put your Claude API key in `.env` (`ANTHROPIC_API_KEY`). Get one at platform.claude.com → API keys.
-2. Edit **`profile.json`**:
-   - `me`: your name, role, who you support, what you handle, and **how you write**
-   - `contacts`: the people you chat with most, **spelled exactly as you'll type them at "From"**, with their `phone` (country code + number, e.g. `923001234567`) and how to treat each one
-   - `rules.never`: things a draft must never do (agree to deadlines, share the boss's schedule, and so on)
-   - `rules.flag_for_me`: things it should hand back to you
-   - `style_examples`: **paste 5–10 real replies you've sent.** This makes the biggest difference to how much the drafts sound like you.
-3. Run it:
-   ```bash
-   npm start
-   ```
-
-At the "From" prompt, press Enter to reuse the last name, type `/forget Name` to clear that chat's memory, or `/quit` to exit.
-
-## Connecting WhatsApp's in-app Agents key (later)
-
-WhatsApp is testing **Settings → Agents**, which gives you an API key for an outside agent. Meta hasn't published developer documentation for it yet, so it can't be connected today. Early reports describe the agent appearing as **its own chat** in WhatsApp. That may mean it can't read or reply inside your chats with colleagues at all, only talk to you in its own chat.
-
-When Meta publishes the docs, the drafting logic here (`src/agent.js`, `draftReply`) stays the same. Only a small connector needs adding, which would:
-1. receive new 1-to-1 messages (groups ignored)
-2. call `draftReply({ from, text, history })`
-3. send the draft to **you** for approval, and only then send it to the colleague
-
-## Privacy
-
-Every message you paste is sent to Anthropic's API to write the draft. Check that your company allows work chats to be processed by an outside AI service, and leave out passwords, salaries and confidential documents. Chat memory is stored only on this computer, in `data/history.json`.
+`npm run paste` still runs the old copy-paste helper for your personal number (it opens WhatsApp Desktop with the reply typed in).
 
 ## Files
-
-- `profile.json`: who you are, your contacts, rules and style examples
-- `src/agent.js`: writes the draft and decides whether a message needs you (one Claude call)
-- `src/assistant.js`: the terminal app
-- `src/history.js`: per-person chat memory (last 20 messages)
-- `src/whatsappLink.js`: opens the chat with the reply prefilled
-- `src/clipboard.js`: copies the approved reply
+- `api/webhook.js`: the Vercel function
+- `src/bot.js`: drafts, approvals, Send / Skip / redo
+- `src/agent.js`: Gemini writes the reply in your voice
+- `src/whatsapp.js`: WhatsApp Cloud API
+- `src/store.js`: Upstash Redis (or memory) for chat history and waiting drafts
+- `src/dev.js`: local test server
 - `test/`: run with `npm test`
 
-Optional: set `CLAUDE_MODEL=claude-haiku-5-5` in `.env` for much cheaper drafts (default `claude-opus-5-5`).
+## Privacy
+Messages are processed by Google's Gemini API and stored in your Upstash Redis database (chat history, last 20 per person, plus waiting drafts that expire after 2 days). Check that your company allows this.
