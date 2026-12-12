@@ -1,4 +1,5 @@
 {
+  "cleanUrls": true,
   "functions": {
     "api/webhook.js": {
       "includeFiles": "profile.json"
