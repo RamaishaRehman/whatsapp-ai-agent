@@ -31,8 +31,19 @@ function getBot() {
 /** Meta calls this once when you save the webhook URL, to check it's yours. */
 export function handleVerify(request) {
   const q = new URL(request.url).searchParams;
-  if (q.get("hub.mode") === "subscribe" && q.get("hub.verify_token") === process.env.WEBHOOK_VERIFY_TOKEN) {
-    return new Response(q.get("hub.challenge"), { status: 200 });
+  const expected = (process.env.WEBHOOK_VERIFY_TOKEN || "").trim();
+  const given = (q.get("hub.verify_token") || "").trim();
+  if (!expected) {
+    console.error("[config] WEBHOOK_VERIFY_TOKEN is not set: add it in Vercel and redeploy.");
+  } else if (q.get("hub.mode") !== "subscribe") {
+    console.warn(`[webhook] verify check failed: hub.mode is "${q.get("hub.mode")}", expected "subscribe"`);
+  } else if (given !== expected) {
+    console.warn(
+      `[webhook] verify check failed: the token doesn't match WEBHOOK_VERIFY_TOKEN ` +
+        `(received ${given.length} characters, expected ${expected.length})`
+    );
+  } else {
+    return new Response(q.get("hub.challenge") || "", { status: 200 });
   }
   return new Response("Forbidden", { status: 403 });
 }
