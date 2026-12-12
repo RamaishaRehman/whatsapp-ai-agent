@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reply Assistant – AI drafts your work chats, you hit send</title>
+<meta name="description" content="An AI assistant that drafts replies to your boss and colleagues in your own voice. You approve every message from your phone.">
+<style>
+  :root {
+    --bg: #05110d; --bg2: #0b241c; --card: rgba(255,255,255,.06); --line: rgba(255,255,255,.12);
+    --green: #2ee59d; --green2: #12b981; --text: #eafff6; --muted: #9fbfb2; --blue: #4fb4ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--text);
+    background: radial-gradient(1200px 700px at 80% -10%, #0f4a37 0%, transparent 60%),
+                radial-gradient(900px 600px at -10% 110%, #0b3a4a 0%, transparent 55%), var(--bg);
+    min-height: 100vh; overflow-x: hidden; line-height: 1.55;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+  /* nav */
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.15rem; letter-spacing: -.02em; }
+  .logo-mark { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--green), var(--green2)); box-shadow: 0 6px 24px rgba(46,229,157,.35); }
+  .logo-mark svg { width: 20px; height: 20px; }
+  nav .links a { text-decoration: none; color: var(--muted); margin-left: 26px; font-size: .95rem; transition: color .2s; }
+  nav .links a:hover { color: var(--text); }
+
+  /* hero */
+  .hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 40px; align-items: center; padding: 40px 0 90px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px;
+    background: rgba(46,229,157,.1); border: 1px solid rgba(46,229,157,.3); color: var(--green); font-size: .85rem; font-weight: 600; }
+  .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: blink 1.6s infinite; }
+  h1 { font-size: clamp(2.4rem, 5.2vw, 4rem); line-height: 1.05; letter-spacing: -.035em; margin: 22px 0 18px; font-weight: 850; }
+  h1 .grad { background: linear-gradient(90deg, var(--green), #7af7ff 60%, var(--green)); background-size: 200% auto;
+    -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 5s linear infinite; }
+  .lead { color: var(--muted); font-size: 1.15rem; max-width: 520px; }
+  .ctas { display: flex; gap: 14px; margin-top: 32px; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 14px 24px; border-radius: 14px; font-weight: 700;
+    text-decoration: none; transition: transform .2s, box-shadow .2s; }
+  .btn.primary { background: linear-gradient(135deg, var(--green), var(--green2)); color: #032116; box-shadow: 0 10px 30px rgba(46,229,157,.35); }
+  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 14px 38px rgba(46,229,157,.5); }
+  .btn.ghost { border: 1px solid var(--line); background: var(--card); }
+  .btn.ghost:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.3); }
+  .trust { display: flex; gap: 22px; margin-top: 34px; color: var(--muted); font-size: .9rem; flex-wrap: wrap; }
+  .trust span::before { content: "✓"; color: var(--green); font-weight: 800; margin-right: 7px; }
+
+  /* stage */
+  .stage { position: relative; height: 620px; display: grid; place-items: center; }
+  .glow { position: absolute; width: 420px; height: 420px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(46,229,157,.28), transparent 65%); filter: blur(10px); animation: breathe 6s ease-in-out infinite; }
+
+  .phone { position: relative; width: 300px; height: 600px; border-radius: 46px; padding: 12px; z-index: 2;
+    background: linear-gradient(160deg, #1d2b27, #0a1411); border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 40px 80px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,255,255,.04); animation: float 7s ease-in-out infinite; }
+  .screen { position: relative; height: 100%; border-radius: 36px; overflow: hidden; background: #0c1714; display: flex; flex-direction: column; }
+  .notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 92px; height: 24px; border-radius: 20px; background: #000; z-index: 5; }
+  .chat-head { padding: 46px 16px 12px; display: flex; align-items: center; gap: 10px; background: #12241e; border-bottom: 1px solid rgba(255,255,255,.05); }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .85rem; color: #032116;
+    background: linear-gradient(135deg, var(--green), #7af7ff); }
+  .chat-head b { font-size: .92rem; display: block; }
+  .chat-head small { color: var(--green); font-size: .72rem; }
+  .chat { flex: 1; padding: 14px 12px; display: flex; flex-direction: column; gap: 9px; overflow: hidden; justify-content: flex-end;
+    background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px); background-size: 16px 16px; }
+  .msg { max-width: 84%; padding: 8px 11px 6px; border-radius: 14px; font-size: .84rem; line-height: 1.4;
+    opacity: 0; transform: translateY(14px) scale(.96); animation: pop .45s cubic-bezier(.2,.9,.3,1.3) forwards; }
+  .msg .who { display: block; font-size: .7rem; font-weight: 700; color: #ffb86b; margin-bottom: 2px; }
+  .msg .meta { display: block; text-align: right; font-size: .64rem; color: rgba(255,255,255,.5); margin-top: 3px; }
+  .in { align-self: flex-start; background: #1f2f2a; border-top-left-radius: 4px; }
+  .out { align-self: flex-end; background: #0f5c45; border-top-right-radius: 4px; }
+  .ticks { color: rgba(255,255,255,.5); transition: color .4s; }
+  .ticks.read { color: var(--blue); }
+  .typing { align-self: flex-start; background: #1f2f2a; border-radius: 14px; padding: 10px 13px; display: flex; gap: 5px; align-items: center;
+    opacity: 0; animation: pop .3s forwards; font-size: .72rem; color: var(--muted); }
+  .typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: bounce 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+  .typing span { margin-left: 6px; }
+  .draft { align-self: stretch; background: linear-gradient(160deg, #143a2f, #0f2a22); border: 1px solid rgba(46,229,157,.35);
+    border-radius: 16px; padding: 10px 11px; font-size: .82rem; opacity: 0; animation: pop .45s cubic-bezier(.2,.9,.3,1.3) forwards;
+    box-shadow: 0 0 0 0 rgba(46,229,157,.4); }
+  .draft .tag { font-size: .68rem; font-weight: 800; color: var(--green); letter-spacing: .04em; text-transform: uppercase; }
+  .draft p { margin: 5px 0 9px; }
+  .draft .row { display: flex; gap: 7px; }
+  .draft button { flex: 1; border: 0; border-radius: 10px; padding: 7px 0; font-weight: 700; font-size: .78rem; cursor: default; font-family: inherit; }
+  .draft .send { background: var(--green); color: #032116; transition: transform .15s, box-shadow .3s; }
+  .draft .skip { background: rgba(255,255,255,.08); color: var(--text); }
+  .draft .send.tap { transform: scale(.9); box-shadow: 0 0 0 8px rgba(46,229,157,.25); }
+  .draft.done { opacity: .45; transition: opacity .4s; }
+  .composer { margin: 8px 10px 14px; padding: 10px 14px; border-radius: 20px; background: #16241f; color: rgba(255,255,255,.35); font-size: .78rem; }
+
+  /* call card */
+  .call { position: absolute; z-index: 3; left: -6%; top: 13%; width: 230px; padding: 14px; border-radius: 20px;
+    background: rgba(14,34,28,.82); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 20px 50px rgba(0,0,0,.45); display: flex; align-items: center; gap: 12px; animation: float 6s ease-in-out infinite -2s; }
+  .ring { position: relative; width: 46px; height: 46px; flex: none; }
+  .ring .core { position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--green), var(--green2)); animation: shake 1.4s infinite; z-index: 2; }
+  .ring .core svg { width: 22px; height: 22px; }
+  .ring .wave { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--green); animation: ripple 2s infinite ease-out; }
+  .ring .wave:nth-child(2) { animation-delay: .65s; } .ring .wave:nth-child(3) { animation-delay: 1.3s; }
+  .call b { font-size: .9rem; display: block; }
+  .call small { color: var(--muted); font-size: .75rem; }
+  .call .bars { display: flex; gap: 3px; align-items: flex-end; height: 14px; margin-top: 5px; }
+  .call .bars i { width: 3px; background: var(--green); border-radius: 2px; animation: eq 1s infinite ease-in-out; }
+  .call .bars i:nth-child(2) { animation-delay: .1s; } .call .bars i:nth-child(3) { animation-delay: .25s; }
+  .call .bars i:nth-child(4) { animation-delay: .4s; } .call .bars i:nth-child(5) { animation-delay: .55s; }
+
+  /* notification card */
+  .notif { position: absolute; z-index: 3; right: -4%; bottom: 14%; width: 220px; padding: 12px 14px; border-radius: 18px;
+    background: rgba(14,34,28,.82); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 20px 50px rgba(0,0,0,.45); animation: float 6.5s ease-in-out infinite -4s; }
+  .notif .top { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted); }
+  .notif .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+    background: var(--green); color: #032116; font-weight: 800; font-size: .72rem; animation: bump 3s infinite; }
+  .notif p { font-size: .85rem; margin-top: 6px; }
+
+  /* floating bubbles */
+  .bubble { position: absolute; z-index: 1; border-radius: 16px; padding: 8px 12px; font-size: .9rem; opacity: 0;
+    background: rgba(46,229,157,.12); border: 1px solid rgba(46,229,157,.25); animation: rise 9s linear infinite; }
+
+  /* sections */
+  section { padding: 80px 0; }
+  .eyebrow { color: var(--green); font-weight: 700; font-size: .85rem; letter-spacing: .1em; text-transform: uppercase; }
+  h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); letter-spacing: -.03em; line-height: 1.15; margin: 10px 0 14px; }
+  .sub { color: var(--muted); max-width: 620px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 44px; }
+  .card { padding: 26px; border-radius: 22px; background: var(--card); border: 1px solid var(--line);
+    transition: transform .3s, border-color .3s, background .3s; opacity: 0; transform: translateY(24px); }
+  .card.show { opacity: 1; transform: none; transition: opacity .7s, transform .7s, border-color .3s, background .3s; }
+  .card:hover { border-color: rgba(46,229,157,.45); background: rgba(46,229,157,.06); }
+  .card .ico { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; font-size: 1.4rem;
+    background: rgba(46,229,157,.12); margin-bottom: 16px; }
+  .card h3 { font-size: 1.1rem; margin-bottom: 6px; }
+  .card p { color: var(--muted); font-size: .95rem; }
+  .step-n { font-size: .8rem; font-weight: 800; color: var(--green); margin-bottom: 8px; display: block; }
+
+  .band { margin: 20px 0 0; padding: 48px; border-radius: 28px; text-align: center;
+    background: linear-gradient(135deg, rgba(46,229,157,.16), rgba(79,180,255,.12)); border: 1px solid rgba(46,229,157,.3); }
+  .band h2 { margin-top: 0; }
+  .band .sub { margin: 0 auto 26px; }
+
+  footer { padding: 40px 0 50px; color: var(--muted); font-size: .9rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    border-top: 1px solid var(--line); margin-top: 60px; }
+  footer a { color: var(--muted); margin-left: 20px; }
+  footer a:hover { color: var(--text); }
+
+  /* keyframes */
+  @keyframes pop { to { opacity: 1; transform: none; } }
+  @keyframes bounce { 0%,60%,100% { transform: translateY(0); opacity: .5 } 30% { transform: translateY(-5px); opacity: 1 } }
+  @keyframes float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-14px) } }
+  @keyframes breathe { 0%,100% { transform: scale(1); opacity: .9 } 50% { transform: scale(1.12); opacity: .6 } }
+  @keyframes ripple { from { transform: scale(1); opacity: .8 } to { transform: scale(2.3); opacity: 0 } }
+  @keyframes shake { 0%,50%,100% { transform: rotate(0) } 5%,15%,25%,35% { transform: rotate(-14deg) } 10%,20%,30%,40% { transform: rotate(14deg) } }
+  @keyframes eq { 0%,100% { height: 4px } 50% { height: 14px } }
+  @keyframes bump { 0%,85%,100% { transform: scale(1) } 90% { transform: scale(1.3) } }
+  @keyframes blink { 50% { opacity: .3 } }
+  @keyframes shine { to { background-position: 200% center } }
+  @keyframes rise { 0% { opacity: 0; transform: translateY(40px) } 12% { opacity: .9 } 80% { opacity: .9 } 100% { opacity: 0; transform: translateY(-320px) } }
+
+  @media (max-width: 960px) {
+    .hero { grid-template-columns: 1fr; text-align: center; padding-bottom: 40px; }
+    .lead { margin: 0 auto; } .ctas, .trust { justify-content: center; }
+    .grid { grid-template-columns: 1fr; }
+    .call { left: 0; } .notif { right: 0; }
+    nav .links a:not(:last-child) { display: none; }
+  }
+  @media (max-width: 480px) { .call, .notif { transform: scale(.85); } .band { padding: 32px 20px; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    .bubble { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="logo">
+      <span class="logo-mark"><svg viewBox="0 0 24 24" fill="#032116"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm-4 9h8v2H8v-2Zm0-4h8v2H8V7Zm0 8h5v2H8v-2Z"/></svg></span>
+      Reply Assistant
+    </div>
+    <div class="links">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="/privacy">Privacy</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <span class="pill"><span class="dot"></span> Your AI assistant for work chats</span>
+      <h1>Your work chats,<br><span class="grad">answered in your voice.</span></h1>
+      <p class="lead">Messages from your boss and colleagues get a ready-to-send reply in seconds, written the way you write. You tap <b>Send</b>, and you stay in control of every word.</p>
+      <div class="ctas">
+        <a class="btn primary" href="#how">See how it works →</a>
+        <a class="btn ghost" href="#features">Features</a>
+      </div>
+      <div class="trust">
+        <span>You approve every reply</span>
+        <span>Learns your style</span>
+        <span>English &amp; Urdu</span>
+      </div>
+    </div>
+
+    <div class="stage" aria-hidden="true">
+      <div class="glow"></div>
+      <div class="bubble" style="left:6%;top:70%;animation-delay:0s">💬</div>
+      <div class="bubble" style="right:10%;top:60%;animation-delay:3s">👍</div>
+      <div class="bubble" style="left:14%;top:85%;animation-delay:6s">📞</div>
+      <div class="bubble" style="right:2%;top:88%;animation-delay:4.5s">✓✓</div>
+
+      <div class="call">
+        <div class="ring"><span class="wave"></span><span class="wave"></span><span class="wave"></span>
+          <span class="core"><svg viewBox="0 0 24 24" fill="#032116"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1L6.6 10.8Z"/></svg></span>
+        </div>
+        <div><b>Boss calling…</b><small>Incoming call</small><div class="bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+      </div>
+
+      <div class="phone">
+        <div class="screen">
+          <div class="notch"></div>
+          <div class="chat-head">
+            <div class="avatar">AI</div>
+            <div><b>Reply Assistant</b><small id="status">online</small></div>
+          </div>
+          <div class="chat" id="chat"></div>
+          <div class="composer">Swipe-reply to edit a draft…</div>
+        </div>
+      </div>
+
+      <div class="notif">
+        <div class="top"><span>Drafts waiting</span><span class="count" id="count">3</span></div>
+        <p>✨ All replies are ready for your OK</p>
+      </div>
+    </div>
+  </header>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <span class="eyebrow">How it works</span>
+    <h2>Three taps instead of thirty replies.</h2>
+    <p class="sub">A colleague messages your business number. The assistant writes a reply the way you would, and you decide what gets sent.</p>
+    <div class="grid">
+      <div class="card"><span class="step-n">STEP 1</span><div class="ico">📩</div><h3>A message arrives</h3><p>Your boss or a colleague sends a message, like “Can you share the Q3 report by 5?”</p></div>
+      <div class="card"><span class="step-n">STEP 2</span><div class="ico">✍️</div><h3>A draft is written</h3><p>The AI uses your tone, your role and the recent chat to write a reply, and sends it to your phone.</p></div>
+      <div class="card"><span class="step-n">STEP 3</span><div class="ico">✅</div><h3>You tap Send</h3><p>Tap <b>Send</b> or <b>Skip</b>, or swipe-reply to change the wording or ask for a new draft.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <span class="eyebrow">Features</span>
+    <h2>Built to save you time without taking control away.</h2>
+    <div class="grid">
+      <div class="card"><div class="ico">🛡️</div><h3>Nothing sends without you</h3><p>Every reply waits for your approval. Sensitive topics are flagged so you can answer them yourself.</p></div>
+      <div class="card"><div class="ico">🎙️</div><h3>Sounds like you</h3><p>Learns from your own example replies: your greetings, your short forms, your mix of English and Urdu.</p></div>
+      <div class="card"><div class="ico">🧠</div><h3>Knows the context</h3><p>Remembers the recent conversation and who each person is, so the replies fit the chat.</p></div>
+      <div class="card"><div class="ico">🔁</div><h3>Redo in one swipe</h3><p>Swipe-reply with “redo: more formal” and a new draft comes back in seconds.</p></div>
+      <div class="card"><div class="ico">⚡</div><h3>Always on</h3><p>Runs in the cloud 24/7. Drafts are waiting for you even while you’re in a meeting.</p></div>
+      <div class="card"><div class="ico">🔒</div><h3>Private by design</h3><p>Only recent messages are kept, and unapproved drafts are deleted after 48 hours. <a href="/privacy">Read the policy</a>.</p></div>
+    </div>
+
+    <div class="band">
+      <h2>Spend less time typing and more time on real work.</h2>
+      <p class="sub">Your assistant drafts the replies, and you have the final word on each one.</p>
+      <a class="btn primary" href="#how">Get started →</a>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <footer>
+    <span>© 2026 Reply Assistant</span>
+    <span><a href="/privacy">Privacy Policy</a><a href="/data-deletion">Data Deletion</a></span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const chat = document.getElementById("chat");
+  const status = document.getElementById("status");
+  const count = document.getElementById("count");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wait = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 300) : ms));
+  const now = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  const scenes = [
+    { who: "Boss", text: "Can you send me the Q3 report before 5?", draft: "Sure sir, I'll share the Q3 report with you before 5 today. 👍" },
+    { who: "Sara (HR)", text: "Kal ki meeting 11 baje confirm hai?", draft: "Ji, 11 baje confirm hai. Main agenda bhi share kar deti hoon." },
+    { who: "Ali (Finance)", text: "Did the vendor invoice get approved?", draft: "Not yet. It's with the boss for sign-off, and I'll update you once it's approved." },
+  ];
+
+  function add(el) {
+    chat.appendChild(el);
+    while (chat.children.length > 6) chat.firstElementChild.remove();
+    return el;
+  }
+  function node(cls, html) { const d = document.createElement("div"); d.className = cls; d.innerHTML = html; return d; }
+
+  async function play(s, i) {
+    count.textContent = scenes.length - i;
+    add(node("msg in", `<span class="who">${s.who}</span>${s.text}<span class="meta">${now()}</span>`));
+    await wait(1100);
+    status.textContent = "drafting a reply…";
+    const typing = add(node("typing", "<i></i><i></i><i></i><span>Drafting in your voice</span>"));
+    await wait(1800);
+    typing.remove();
+    status.textContent = "online";
+    const draft = add(node("draft", `<span class="tag">✨ Draft for ${s.who}</span><p>${s.draft}</p>
+      <div class="row"><button class="send">Send</button><button class="skip">Skip</button></div>`));
+    await wait(1900);
+    draft.querySelector(".send").classList.add("tap");
+    await wait(350);
+    draft.classList.add("done");
+    const out = add(node("msg out", `${s.draft}<span class="meta">${now()} <span class="ticks">✓✓</span></span>`));
+    await wait(1100);
+    out.querySelector(".ticks").classList.add("read");
+    await wait(1800);
+  }
+
+  (async function loop() {
+    for (;;) {
+      for (let i = 0; i < scenes.length; i++) await play(scenes[i], i);
+      await wait(800);
+      chat.innerHTML = "";
+    }
+  })();
+
+  const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add("show"); io.unobserve(e.target); }
+  }), { threshold: .15 });
+  document.querySelectorAll(".card").forEach((c, i) => { c.style.transitionDelay = (i % 3) * 120 + "ms"; io.observe(c); });
+})();
+</script>
+</body>
+</html>
