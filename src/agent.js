@@ -1,6 +1,21 @@
 // Drafts a reply to a WhatsApp message in your voice, using Gemini. One call per message.
 import { GoogleGenAI, ApiError } from "@google/genai";
 
+/** The Calendly booking link from CALENDLY_URL or profile.me.calendly_url, or null if unset/invalid. */
+export function calendlyLink(profile) {
+  const raw = String(process.env.CALENDLY_URL || profile.me?.calendly_url || "").trim();
+  return /^https:\/\/(www\.)?calendly\.com\/\S+$/i.test(raw) ? raw : null;
+}
+
+function meetingSection(me, url) {
+  if (!url) return "";
+  return `
+
+Meetings: ${me.name}'s booking link is ${url}
+When someone asks to meet, have a call, or find a time, and has not already proposed a specific time, offer this link in the draft, copied exactly, for example "Sure, please pick a slot that works for you here: ${url}".
+Do not send the link to ${me.works_for}: for them, reply that you'll check the calendar and set needs_me to true. Do not send it when the person already proposed a time; follow the rules above for that instead.`;
+}
+
 export function buildSystemPrompt(profile) {
   const { me, contacts = [], rules = {}, style_examples = [] } = profile;
   const list = (items) => items.map((x) => `- ${x}`).join("\n");
@@ -22,7 +37,7 @@ ${list(rules.never || [])}
 
 When you can't reply safely without ${me.name}, write a holding reply such as "Let me check and get back to you" (unless an instant action reply is clearly expected) and set needs_me to true. Set needs_me to true for:
 ${list(rules.flag_for_me || [])}
-In "note_for_me", tell ${me.name} in one line what the message needs (for example "Boss wants the Q3 report sent today"). Leave it empty when nothing is needed.
+In "note_for_me", tell ${me.name} in one line what the message needs (for example "Boss wants the Q3 report sent today"). Leave it empty when nothing is needed.${meetingSection(me, calendlyLink(profile))}
 
 Examples of how ${me.name} actually replies:
 ${style_examples.map((e) => `${e.from}: ${e.incoming}\n${me.name}: ${e.my_reply}`).join("\n\n") || "(none yet)"}`;

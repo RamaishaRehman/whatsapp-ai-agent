@@ -71,6 +71,9 @@ WhatsApp lets the business number send normal messages to someone only **within 
 ## Your profile
 Edit `profile.json` (or `PROFILE_JSON` on Vercel): your name, role, writing style, rules, and **5–10 real replies you've sent** in `style_examples`, which is what makes drafts sound like you. Give contacts a `phone` (country code, no `+`) so the assistant knows who's who. Unknown numbers still get drafts.
 
+## Calendly
+Add **`CALENDLY_URL`** on Vercel (for example `https://calendly.com/your-name/30min`) and redeploy. When a colleague asks to meet or have a call and hasn't suggested a time, the draft offers your booking link. You still approve it like any other draft. For your boss, the draft says you'll check the calendar and flags the message for you instead. Leave `CALENDLY_URL` unset to turn this off.
+
 ## Test on your computer
 ```bash
 npm install

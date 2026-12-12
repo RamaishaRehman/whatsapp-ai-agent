@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadProfile } from "../src/profile.js";
-import { createAgent, buildSystemPrompt } from "../src/agent.js";
+import { createAgent, buildSystemPrompt, calendlyLink } from "../src/agent.js";
 import { createHistory } from "../src/history.js";
 
 const profile = loadProfile("profile.json");
@@ -28,6 +28,19 @@ test("system prompt carries persona, rules, contacts and style examples", () => 
   assert.match(s, /Agree to a deadline/);
   assert.match(s, /My boss/);
   assert.match(s, /Sure Sir, sending it right away\./);
+});
+
+test("Calendly link is offered for meeting requests only when CALENDLY_URL is a valid link", () => {
+  delete process.env.CALENDLY_URL;
+  assert.doesNotMatch(buildSystemPrompt(profile), /booking link/);
+  process.env.CALENDLY_URL = "not a link";
+  assert.equal(calendlyLink(profile), null);
+  process.env.CALENDLY_URL = " https://calendly.com/someone/30min ";
+  assert.equal(calendlyLink(profile), "https://calendly.com/someone/30min");
+  const s = buildSystemPrompt(profile);
+  assert.match(s, /booking link is https:\/\/calendly\.com\/someone\/30min/);
+  assert.match(s, /Do not send the link to Your boss's name/);
+  delete process.env.CALENDLY_URL;
 });
 
 test("asks Gemini for JSON with a schema and returns the draft", async () => {
