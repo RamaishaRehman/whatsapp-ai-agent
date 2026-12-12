@@ -6,8 +6,20 @@ import { normalizePhone } from "./whatsappLink.js";
  * contacts' names and numbers never have to be in the GitHub repo.
  */
 export function loadProfile(file = "profile.json") {
-  const raw = process.env.PROFILE_JSON || fs.readFileSync(file, "utf8");
-  const profile = JSON.parse(raw);
+  let raw = process.env.PROFILE_JSON;
+  if (!raw) {
+    try {
+      raw = fs.readFileSync(file, "utf8");
+    } catch {
+      throw new Error(`No profile: set PROFILE_JSON or add ${file}`);
+    }
+  }
+  let profile;
+  try {
+    profile = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(`Profile is not valid JSON (${process.env.PROFILE_JSON ? "PROFILE_JSON" : file}): ${err.message}`);
+  }
   if (!profile.me?.name) throw new Error(`profile: "me.name" is required`);
   profile.contacts ??= [];
   return profile;

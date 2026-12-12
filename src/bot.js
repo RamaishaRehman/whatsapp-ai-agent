@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import { normalizePhone } from "./whatsappLink.js";
 import { findContact } from "./profile.js";
+import { isBsuid } from "./whatsapp.js";
 
 const HELP =
   "Tap *Send* or *Skip* under a draft.\n" +
@@ -33,7 +34,7 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
   async function handleColleague(msg) {
     await whatsapp.markRead(msg.id).catch(() => {});
     const contact = findContact(profile, { phone: msg.from });
-    const name = contact?.name || msg.profileName || `+${msg.from}`;
+    const name = contact?.name || msg.profileName || (isBsuid(msg.from) ? "Unknown contact" : `+${msg.from}`);
 
     if (!msg.text) {
       await notifyOwner(`📎 *${name}* sent a ${msg.type} message. Please reply to them yourself.`);
@@ -174,8 +175,16 @@ export function extractMessages(body) {
   for (const entry of body?.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const value = change.value ?? {};
-      const names = Object.fromEntries((value.contacts ?? []).map((c) => [c.wa_id, c.profile?.name]));
+      const names = {};
+      for (const c of value.contacts ?? []) {
+        if (c.wa_id) names[c.wa_id] = c.profile?.name;
+        if (c.user_id) names[c.user_id] = c.profile?.name;
+      }
       for (const m of value.messages ?? []) {
+        // People with a WhatsApp username may come without a phone number, only a
+        // business-scoped user ID (BSUID, e.g. "US.13491208655302741918"). Use it as their address then.
+        const from = normalizePhone(m.from) || m.from_user_id || null;
+        if (!from) continue;
         let text = null;
         if (m.type === "text") text = m.text?.body;
         else if (m.type === "button") text = m.button?.text;
@@ -183,8 +192,8 @@ export function extractMessages(body) {
         else if (m.document?.caption) text = m.document.caption;
         out.push({
           id: m.id,
-          from: normalizePhone(m.from),
-          profileName: names[m.from],
+          from,
+          profileName: names[m.from] ?? names[m.from_user_id],
           type: m.type,
           text: text?.trim() || null,
           buttonId: m.interactive?.button_reply?.id ?? null,

@@ -6,9 +6,14 @@ import { createWhatsApp } from "./whatsapp.js";
 import { createStore } from "./store.js";
 import { createBot } from "./bot.js";
 
+const REQUIRED = ["GEMINI_API_KEY", "WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WEBHOOK_VERIFY_TOKEN", "OWNER_PHONE"];
+
 let bot;
 function getBot() {
   if (!bot) {
+    const missing = REQUIRED.filter((k) => !process.env[k]);
+    if (missing.length) throw new Error(`Missing environment variables: ${missing.join(", ")}`);
+    if (!process.env.WHATSAPP_APP_SECRET) console.warn("[config] WHATSAPP_APP_SECRET is not set: webhook signatures are not checked.");
     const profile = loadProfile();
     bot = createBot({
       agent: createAgent(profile),
@@ -49,7 +54,14 @@ export async function handleIncoming(request) {
   } catch {
     return { response: new Response("Bad JSON", { status: 400 }), work: Promise.resolve() };
   }
-  const work = getBot().handleWebhook(body).catch((err) => console.error("[webhook]", err));
+  let instance;
+  try {
+    instance = getBot();
+  } catch (err) {
+    console.error("[config] The assistant can't start:", err.message);
+    return { response: new Response("Server not configured, see the logs", { status: 500 }), work: Promise.resolve() };
+  }
+  const work = instance.handleWebhook(body).catch((err) => console.error("[webhook]", err));
   return { response: new Response("OK", { status: 200 }), work };
 }
 

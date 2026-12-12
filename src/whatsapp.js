@@ -13,6 +13,12 @@ export class WhatsAppError extends Error {
   }
 }
 
+/** A business-scoped user ID such as "US.13491208655302741918" (used instead of a phone number for some users). */
+export const isBsuid = (id) => /^[A-Z]{2}\.[A-Z0-9.]+$/.test(String(id));
+
+/** Phone numbers go in `to`; BSUIDs go in `recipient` (Meta's rule for users without a visible number). */
+const address = (id) => (isBsuid(id) ? { recipient_type: "individual", recipient: id } : { to: id });
+
 export function createWhatsApp({
   token = process.env.WHATSAPP_TOKEN,
   phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID,
@@ -39,12 +45,12 @@ export function createWhatsApp({
   const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
   return {
-    sendText: (to, text) => post({ to, type: "text", text: { body: clip(text, 4096) } }),
+    sendText: (to, text) => post({ ...address(to), type: "text", text: { body: clip(text, 4096) } }),
 
     /** Message with up to 3 tap buttons. buttons = [{id, title}] */
     sendButtons: (to, body, buttons, footer) =>
       post({
-        to,
+        ...address(to),
         type: "interactive",
         interactive: {
           type: "button",
@@ -55,7 +61,7 @@ export function createWhatsApp({
       }),
 
     /** Pre-approved template, the only thing WhatsApp lets you send after 24h of silence. */
-    sendTemplate: (to, name, language = "en") => post({ to, type: "template", template: { name, language: { code: language } } }),
+    sendTemplate: (to, name, language = "en") => post({ ...address(to), type: "template", template: { name, language: { code: language } } }),
 
     markRead: (messageId) => post({ status: "read", message_id: messageId }),
   };
