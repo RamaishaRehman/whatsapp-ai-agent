@@ -101,8 +101,11 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
     }
 
     // Anything else: show what's waiting (this also reopens WhatsApp's 24-hour window)
+    const missed = await store.takeMissedAlerts();
+    for (const a of missed) await whatsapp.sendText(owner, a);
     const waiting = await store.listPending();
     if (!waiting.length) {
+      if (missed.length && !/^(help|\?)$/i.test(text)) return whatsapp.sendText(owner, "✅ No drafts waiting.");
       return whatsapp.sendText(owner, /^(help|\?)$/i.test(text) ? HELP : "✅ No drafts waiting.\n\n" + HELP);
     }
     await whatsapp.sendText(owner, `${waiting.length} draft(s) waiting:`);
@@ -150,6 +153,21 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
 
   const notifyOwner = (text) => sendToOwner(() => whatsapp.sendText(owner, text));
 
+  /** Sends you an alert (e.g. a Calendly booking). If WhatsApp's 24h window is closed, keeps it for your next message. */
+  async function alertOwner(text) {
+    let windowClosed = false;
+    await sendToOwner(async () => {
+      try {
+        return await whatsapp.sendText(owner, text);
+      } catch (err) {
+        windowClosed = Boolean(err.windowClosed);
+        throw err;
+      }
+    });
+    if (windowClosed) await store.saveMissedAlert(text);
+    return !windowClosed;
+  }
+
   /** WhatsApp only allows free messages to you within 24h of your last message to the business number. */
   async function sendToOwner(send) {
     try {
@@ -166,7 +184,7 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
     }
   }
 
-  return { handleWebhook };
+  return { handleWebhook, alertOwner };
 }
 
 /** Pulls incoming messages out of a WhatsApp webhook payload. Delivery/read statuses are ignored. */

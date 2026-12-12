@@ -21,6 +21,7 @@ export function memoryStore() {
   const pending = new Map();
   const ownerMsg = new Map();
   const byContact = new Map();
+  const missed = [];
   return {
     kind: "memory",
     async firstTime(id) {
@@ -44,6 +45,8 @@ export function memoryStore() {
     async linkOwnerMessage(ownerMsgId, pendingId) { ownerMsg.set(ownerMsgId, pendingId); },
     async pendingForOwnerMessage(ownerMsgId) { const id = ownerMsg.get(ownerMsgId); return id ? pending.get(id) ?? null : null; },
     async listPending() { return [...pending.values()].sort((a, b) => a.createdAt - b.createdAt); },
+    async saveMissedAlert(text) { missed.push(text); },
+    async takeMissedAlerts() { return missed.splice(0); },
   };
 }
 
@@ -86,6 +89,16 @@ export function redisStore(redis) {
         if (p) items.push(p);
         else await redis.zrem(k("pending-index"), id); // expired
       }
+      return items;
+    },
+    // Alerts that couldn't be delivered because WhatsApp's 24h window was closed; kept for 7 days.
+    async saveMissedAlert(text) {
+      await redis.rpush(k("missed-alerts"), text);
+      await redis.expire(k("missed-alerts"), 7 * DAY);
+    },
+    async takeMissedAlerts() {
+      const items = (await redis.lrange(k("missed-alerts"), 0, -1)) ?? [];
+      if (items.length) await redis.del(k("missed-alerts"));
       return items;
     },
   };

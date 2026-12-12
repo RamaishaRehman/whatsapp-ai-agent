@@ -74,6 +74,16 @@ Edit `profile.json` (or `PROFILE_JSON` on Vercel): your name, role, writing styl
 ## Calendly
 Add **`CALENDLY_URL`** on Vercel (for example `https://calendly.com/your-name/30min`) and redeploy. When a colleague asks to meet or have a call and hasn't suggested a time, the draft offers your booking link. You still approve it like any other draft. For your boss, the draft says you'll check the calendar and flags the message for you instead. Leave `CALENDLY_URL` unset to turn this off.
 
+### Calendly booking alerts
+When someone books, cancels or reschedules on your Calendly, you get a WhatsApp message with the name, time, meeting link and their answers. This needs a **paid Calendly plan** (Standard or higher), because the free plan has no webhooks.
+
+1. Make up a long random secret and add it on Vercel as **`CALENDLY_SIGNING_KEY`**. Optionally set **`OWNER_TIMEZONE`** (default `Asia/Karachi`). Then redeploy.
+2. In Calendly, go to **Integrations → API & Webhooks → Personal access tokens → Generate new token**.
+3. In your local `.env`, add `CALENDLY_TOKEN` (that token), the same `CALENDLY_SIGNING_KEY`, and `APP_URL=https://<your-project>.vercel.app`.
+4. Run `npm run calendly:subscribe` once. It tells Calendly to send events to `/api/calendly`. Run it again if you change the signing key or the URL.
+
+If WhatsApp's 24-hour window is closed when a booking comes in, the alert is kept for 7 days and shown the next time you message the business number.
+
 ## Test on your computer
 ```bash
 npm install

@@ -5,10 +5,14 @@ import { createAgent } from "./agent.js";
 import { createWhatsApp } from "./whatsapp.js";
 import { createStore } from "./store.js";
 import { createBot } from "./bot.js";
+import { validCalendlySignature, bookingAlert } from "./calendly.js";
 
 const REQUIRED = ["GEMINI_API_KEY", "WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WEBHOOK_VERIFY_TOKEN", "OWNER_PHONE"];
 
 let bot;
+let store;
+const getStore = () => (store ??= createStore());
+
 function getBot() {
   if (!bot) {
     const missing = REQUIRED.filter((k) => !process.env[k]);
@@ -18,7 +22,7 @@ function getBot() {
     bot = createBot({
       agent: createAgent(profile),
       whatsapp: createWhatsApp(),
-      store: createStore(),
+      store: getStore(),
       profile,
       ownerPhone: process.env.OWNER_PHONE,
       ownerTemplate: process.env.OWNER_TEMPLATE,
@@ -73,6 +77,44 @@ export async function handleIncoming(request) {
     return { response: new Response("Server not configured, see the logs", { status: 500 }), work: Promise.resolve() };
   }
   const work = instance.handleWebhook(body).catch((err) => console.error("[webhook]", err));
+  return { response: new Response("OK", { status: 200 }), work };
+}
+
+/**
+ * Calendly calls this when someone books, cancels or reschedules (POST /api/calendly).
+ * Returns the response at once and the WhatsApp alert to finish afterwards.
+ */
+export async function handleCalendly(request) {
+  const done = (text, status) => ({ response: new Response(text, { status }), work: Promise.resolve() });
+  const raw = await request.text();
+  const key = (process.env.CALENDLY_SIGNING_KEY || "").trim();
+  if (!key) {
+    console.error("[config] CALENDLY_SIGNING_KEY is not set: booking alerts are off.");
+    return done("Booking alerts not configured", 503);
+  }
+  if (!validCalendlySignature(raw, request.headers.get("calendly-webhook-signature"), key)) {
+    console.warn("[calendly] rejected a request with a bad or old signature");
+    return done("Bad signature", 401);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return done("Bad JSON", 400);
+  }
+  const alert = bookingAlert(body, process.env.OWNER_TIMEZONE || "Asia/Karachi");
+  if (!alert) return done("Ignored", 200);
+  let instance;
+  try {
+    instance = getBot();
+  } catch (err) {
+    console.error("[config] The assistant can't start:", err.message);
+    return done("Server not configured, see the logs", 500);
+  }
+  const work = (async () => {
+    if (!(await getStore().firstTime(alert.key))) return; // Calendly retried
+    await instance.alertOwner(alert.text);
+  })().catch((err) => console.error("[calendly]", err));
   return { response: new Response("OK", { status: 200 }), work };
 }
 

@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "node src/dev.js",
     "paste": "node src/assistant.js",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "calendly:subscribe": "node src/calendly-subscribe.js"
   },
   "engines": {
     "node": ">=20"
