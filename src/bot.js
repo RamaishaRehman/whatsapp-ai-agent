@@ -12,7 +12,12 @@ const HELP =
   "or with *redo: <instruction>* to rewrite it (e.g. \"redo: say yes, 3pm\").\n" +
   "Send *list* to see drafts still waiting.";
 
-export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTemplate, ownerTemplateLang }) {
+/**
+ * autoReply = false: every draft waits for your Send/Skip (assistant for colleagues).
+ * autoReply = true: replies go straight to the person (sales assistant, 24/7); you only get orders and
+ * chats it hands over to you. While a chat is handed over, the bot stays quiet in it until you answer or tap Done.
+ */
+export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTemplate, ownerTemplateLang, autoReply = false }) {
   const owner = normalizePhone(ownerPhone);
   if (!owner) throw new Error("OWNER_PHONE (your personal number) is required");
 
@@ -46,6 +51,16 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
 
     // A newer message replaces any draft still waiting for this person.
     const old = await store.pendingForContact(msg.from);
+
+    // Auto mode: if this chat is handed over to you, pass the message on and stay quiet.
+    if (autoReply && old?.handover) {
+      const updated = { ...old, text: `${old.text}\n${msg.text}` };
+      await store.savePending(updated);
+      const id = await sendToOwner(() => whatsapp.sendText(owner, `💬 *${name}* (waiting for you): ${msg.text}\n\nSwipe-reply to answer.`));
+      if (id) await store.linkOwnerMessage(id, updated.id);
+      return;
+    }
+
     const text = old ? `${old.text}\n${msg.text}` : msg.text;
     if (old) await store.deletePending(old.id);
 
@@ -54,6 +69,7 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
       await notifyOwner(`💬 *${name}*: ${text}\n\n⚠️ Couldn't draft a reply: ${result.error} Please reply yourself.`);
       return;
     }
+    if (autoReply) return autoSend({ to: msg.from, name, relation: contact?.relation, text, result });
     const pending = {
       id: crypto.randomBytes(4).toString("hex"),
       to: msg.from,
@@ -68,6 +84,28 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
     await showDraft(pending);
   }
 
+  /** Auto mode: send the reply now; tell you about orders and hand-overs. */
+  async function autoSend({ to, name, relation, text, result }) {
+    await whatsapp.sendText(to, result.draft);
+    await store.addHistory(to, { role: "me", text: result.draft });
+
+    if (result.needs_me) {
+      const p = {
+        id: crypto.randomBytes(4).toString("hex"),
+        to, name, relation, text,
+        draft: result.draft,
+        note: result.note_for_me || "Needs your attention",
+        handover: true,
+        createdAt: Date.now(),
+      };
+      await store.savePending(p);
+      await showDraft(p);
+    } else if (result.note_for_me) {
+      const icon = /^ORDER:/i.test(result.note_for_me) ? "🛒" : "ℹ️";
+      await alertOwner(`${icon} *${name}*: ${result.note_for_me}`);
+    }
+  }
+
   // ---------- messages from you ----------
 
   async function handleOwner(msg) {
@@ -77,10 +115,7 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
       const p = await store.getPending(id);
       if (!p) return whatsapp.sendText(owner, "That draft was already handled, replaced by a newer one, or expired.");
       if (action === "send") return sendReply(p, p.draft);
-      if (action === "skip") {
-        await store.deletePending(p.id);
-        return whatsapp.sendText(owner, `⏭️ Skipped ${p.name}.`);
-      }
+      if (action === "skip") return closePending(p);
       return;
     }
 
@@ -91,11 +126,9 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
       if (!p) return whatsapp.sendText(owner, "That draft was already handled, replaced by a newer one, or expired.");
       const redo = text.match(/^redo\s*:?\s*(.*)$/is);
       if (redo) return redraft(p, redo[1].trim());
+      if (p.handover && /^(ok|okay|done|skip|👍)$/i.test(text)) return closePending(p);
       if (/^(ok|okay|send|yes|👍)$/i.test(text)) return sendReply(p, p.draft);
-      if (/^skip$/i.test(text)) {
-        await store.deletePending(p.id);
-        return whatsapp.sendText(owner, `⏭️ Skipped ${p.name}.`);
-      }
+      if (/^skip$/i.test(text)) return closePending(p);
       if (text) return sendReply(p, text); // your own wording
       return;
     }
@@ -112,11 +145,16 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
     for (const p of waiting) await showDraft(p);
   }
 
+  async function closePending(p) {
+    await store.deletePending(p.id);
+    return whatsapp.sendText(owner, p.handover ? `✔️ Done. The assistant will answer ${p.name} again.` : `⏭️ Skipped ${p.name}.`);
+  }
+
   async function redraft(p, hint) {
     const history = await store.getHistory(p.to);
     const result = await agent.draftReply({ from: p.name, relation: p.relation, text: p.text, history, hint });
     if (result.error) return whatsapp.sendText(owner, `⚠️ ${result.error}`);
-    const updated = { ...p, draft: result.draft, note: result.needs_me ? result.note_for_me : "" };
+    const updated = { ...p, draft: result.draft, note: result.needs_me ? result.note_for_me : "", handover: false };
     await store.savePending(updated);
     await showDraft(updated);
   }
@@ -139,6 +177,15 @@ export function createBot({ agent, whatsapp, store, profile, ownerPhone, ownerTe
   // ---------- sending drafts to you ----------
 
   async function showDraft(p) {
+    if (p.handover) {
+      const body =
+        `🙋 *${p.name}* needs you:\n${p.text}\n\n` +
+        `🤖 *Assistant replied:*\n${p.draft}\n\n⚠️ ${p.note}\n\n` +
+        "The assistant stays quiet in this chat until you answer.";
+      const id = await sendToOwner(() => whatsapp.sendButtons(owner, body, [{ id: `skip:${p.id}`, title: "✔️ Done" }], "Swipe-reply to answer them"));
+      if (id) await store.linkOwnerMessage(id, p.id);
+      return;
+    }
     const body =
       `💬 *${p.name}*${p.relation ? ` (${p.relation})` : ""}:\n${p.text}\n\n` +
       `✍️ *Draft:*\n${p.draft}` +

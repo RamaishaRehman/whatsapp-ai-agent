@@ -1,0 +1,42 @@
+{
+  "business": {
+    "name": "Your Business Name",
+    "about": "What you sell, in one line",
+    "location": "City, area (shop address if any)",
+    "hours": "Mon-Sat 10am-8pm (the assistant replies 24/7)",
+    "links": ["https://instagram.com/yourpage"],
+    "products": [
+      { "name": "Product 1", "price": "Rs 0,000", "sizes": "S, M, L", "colours": "Black, White", "in_stock": true, "details": "Short description" },
+      { "name": "Product 2", "price": "Rs 0,000", "in_stock": true, "details": "Short description" }
+    ],
+    "delivery": "Cities, charges (free above Rs X), delivery time",
+    "payment": ["Cash on delivery", "Bank transfer", "JazzCash", "Easypaisa"],
+    "returns": "Exchange within 7 days if unused; customer pays return delivery",
+    "order_details": "name, phone number, full address, city, product, size/colour and quantity",
+    "after_order": "our team will call to confirm and dispatch within 24 hours",
+    "tone": "friendly and polite, light emojis",
+    "languages": "Reply in the customer's language: English, Urdu or Roman Urdu"
+  },
+  "faqs": [
+    { "q": "Do you deliver to my city?", "a": "Yes, all over Pakistan." },
+    { "q": "Is cash on delivery available?", "a": "Yes, COD is available." }
+  ],
+  "rules": {
+    "never": [
+      "Give discounts or free delivery that is not listed above",
+      "Promise an exact delivery date",
+      "Talk about competitors"
+    ],
+    "flag_for_me": [
+      "Complaints, damaged or wrong items, refunds",
+      "Bulk or wholesale orders, custom orders",
+      "Angry customers or anyone asking for a person",
+      "Anything not covered by the information above"
+    ]
+  },
+  "style_examples": [
+    { "incoming": "price?", "my_reply": "Rs 0,000 only 😊 Which size would you like?" },
+    { "incoming": "delivery kitne din mein?", "my_reply": "3-5 working days mein aa jayega 🚚" }
+  ],
+  "contacts": []
+}

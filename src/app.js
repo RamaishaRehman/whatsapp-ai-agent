@@ -27,6 +27,7 @@ function getBot() {
       ownerPhone: process.env.OWNER_PHONE,
       ownerTemplate: process.env.OWNER_TEMPLATE,
       ownerTemplateLang: process.env.OWNER_TEMPLATE_LANG,
+      autoReply: /^(true|1|yes)$/i.test(process.env.AUTO_REPLY || ""),
     });
   }
   return bot;

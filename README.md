@@ -68,6 +68,14 @@ WhatsApp lets the business number send normal messages to someone only **within 
   WhatsApp Manager → **Message templates → Create** → category **Utility**, name `draft_waiting`, text *"You have new draft replies waiting. Reply to this message to see them."* Once it's approved, set `OWNER_TEMPLATE=draft_waiting`. Meta may charge a small fee for each template message.
 - **To colleagues:** approve within 24 hours of their message. After that, the bot tells you to reply to them yourself.
 
+## Sales assistant (auto-reply, 24/7)
+Set **`AUTO_REPLY=true`** on Vercel and use a business profile: copy `profile.sales.example.json`, fill in your products, prices, delivery, payment, FAQs and rules, and paste it as **`PROFILE_JSON`**. Then redeploy.
+
+- Customers get answers right away, using only the facts in your profile. Prices, stock and policies are never invented.
+- When a customer finishes an order, it is confirmed to them and you get a 🛒 order summary on WhatsApp.
+- Complaints, refunds, bulk orders and anything it isn't sure about are **handed over**: the customer gets a polite holding reply, you get an alert, and the assistant stays quiet in that chat until you swipe-reply with your answer or tap **Done**. A hand-over closes by itself after 48 hours.
+- If asked, the assistant says it is the business's assistant. It never claims to be a human.
+
 ## Your profile
 Edit `profile.json` (or `PROFILE_JSON` on Vercel): your name, role, writing style, rules, and **5–10 real replies you've sent** in `style_examples`, which is what makes drafts sound like you. Give contacts a `phone` (country code, no `+`) so the assistant knows who's who. Unknown numbers still get drafts.
 

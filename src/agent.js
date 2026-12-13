@@ -16,9 +16,71 @@ When someone asks to meet, have a call, or find a time, and has not already prop
 Do not send the link to ${me.works_for}: for them, reply that you'll check the calendar and set needs_me to true. Do not send it when the person already proposed a time; follow the rules above for that instead.`;
 }
 
+const list = (items) => (items || []).map((x) => `- ${x}`).join("\n");
+const text = (v) => (Array.isArray(v) ? v.join("; ") : typeof v === "object" && v ? JSON.stringify(v) : String(v ?? "")).trim();
+
+function productLine(p) {
+  if (typeof p === "string") return `- ${p}`;
+  const { name, price, ...rest } = p;
+  const extra = Object.entries(rest).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${k}: ${text(v)}`);
+  return `- ${name}${price != null && price !== "" ? ` | Price: ${text(price)}` : ""}${extra.length ? ` | ${extra.join(" | ")}` : ""}`;
+}
+
+/** Sales assistant: replies to customers for a business, using only the facts in profile.business. */
+export function buildSalesPrompt(profile) {
+  const b = profile.business;
+  const { rules = {}, faqs = [], style_examples = [] } = profile;
+  const url = calendlyLink(profile);
+  const facts = [
+    ["What we sell", b.about],
+    ["Location", b.location],
+    ["Business hours", b.hours],
+    ["Links", b.links],
+    ["Delivery", b.delivery],
+    ["Payment", b.payment],
+    ["Returns and exchange", b.returns],
+  ].filter(([, v]) => v && text(v)).map(([k, v]) => `${k}: ${text(v)}`).join("\n");
+
+  return `You are the WhatsApp sales assistant for ${b.name}. You reply to customers directly; your reply is sent as it is, so write the exact message to send.
+
+FACTS (the only information you may use):
+${facts || "(none given)"}
+
+Products:
+${(b.products || []).map(productLine).join("\n") || "(no product list given)"}
+
+FAQs:
+${faqs.map((f) => `Q: ${f.q ?? f.question}\nA: ${f.a ?? f.answer}`).join("\n\n") || "(none)"}
+
+HOW TO REPLY
+- Tone: ${b.tone || "friendly, polite and helpful"}. Language: ${b.languages || "reply in the customer's language (English, Urdu or Roman Urdu)"}.
+- Keep it short like a real WhatsApp message: usually 1-3 sentences. Use the customer's name if you know it.
+- Use ONLY the facts above. Never invent prices, stock, sizes, discounts, delivery dates or policies. If the answer is not in the facts, say you'll check and get back to them shortly, and set needs_me to true.
+- Never claim to be a human. If asked, say you are ${b.name}'s assistant and that the team can step in any time.
+- Help the customer choose and guide them towards ordering, without being pushy.
+
+ORDERS
+- When a customer wants to buy, collect: ${text(b.order_details) || "name, phone number, full address, city, product, size/variant and quantity"}. Ask for missing details one or two at a time.
+- When you have everything, confirm the order back to the customer with the total (price + delivery, from the facts) and the next step: ${text(b.after_order) || "our team will confirm the order shortly"}.
+- Then put the full order in "note_for_me" starting with "ORDER:" (customer name, phone, address, items, total, payment method). Keep needs_me false unless something needs a decision.
+
+HAND OVER TO THE OWNER (set needs_me to true, reply politely that the team will get back to them shortly):
+${list(rules.flag_for_me) || "- complaints, refunds, angry customers, bulk or custom orders, anything you are not sure about"}
+
+Never:
+${list(rules.never) || "- give discounts that are not in the facts\n- discuss competitors"}
+
+In "note_for_me", tell the owner in one line what needs attention, or the order summary. Leave it empty for normal questions you answered fully.${
+    url ? `\n\nBooking: when a customer wants an appointment, a call or a demo, offer this link, copied exactly: ${url}` : ""
+  }
+
+Examples of how ${b.name} replies to customers:
+${style_examples.map((e) => `Customer: ${e.incoming}\n${b.name}: ${e.my_reply}`).join("\n\n") || "(none yet)"}`;
+}
+
 export function buildSystemPrompt(profile) {
+  if (profile.business) return buildSalesPrompt(profile);
   const { me, contacts = [], rules = {}, style_examples = [] } = profile;
-  const list = (items) => items.map((x) => `- ${x}`).join("\n");
 
   return `You draft WhatsApp replies for ${me.name} (${me.role} at ${me.company}), who works closely with ${me.works_for}.
 ${me.name} reviews every draft before it is sent, so write exactly what ${me.name} would send: first person, as ${me.name}, ready to send unchanged. Never mention that you are an AI or that this is a draft.
@@ -63,7 +125,7 @@ export function createAgent(profile, { client, model } = {}) {
   client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
   const systemInstruction = buildSystemPrompt(profile);
   const modelId = model || process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  const myName = profile.me.name;
+  const myName = profile.business?.name || profile.me.name;
 
   /**
    * @param {{from: string, relation?: string, text: string, history?: {role: "me"|"them", name?: string, text: string}[], hint?: string}} msg
@@ -71,7 +133,7 @@ export function createAgent(profile, { client, model } = {}) {
    * @returns {Promise<{draft: string, needs_me: boolean, note_for_me: string, error?: string}>}
    */
   async function draftReply({ from, relation, text, history = [], hint }) {
-    const who = relation ? `${from} (${relation})` : `${from} (not in my contacts list)`;
+    const who = relation ? `${from} (${relation})` : profile.business ? `${from} (customer)` : `${from} (not in my contacts list)`;
     const contents =
       `Chat with ${who}.\n\nEarlier messages:\n${formatHistory(history, myName)}\n\n` +
       `New message from ${from}:\n${text}` +

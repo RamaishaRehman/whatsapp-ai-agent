@@ -20,7 +20,11 @@ export function loadProfile(file = "profile.json") {
   } catch (err) {
     throw new Error(`Profile is not valid JSON (${process.env.PROFILE_JSON ? "PROFILE_JSON" : file}): ${err.message}`);
   }
-  if (!profile.me?.name) throw new Error(`profile: "me.name" is required`);
+  if (profile.business) {
+    if (!profile.business.name) throw new Error(`profile: "business.name" is required`);
+    profile.me ??= { name: profile.business.name };
+  }
+  if (!profile.me?.name) throw new Error(`profile: "me.name" (or "business.name" for a sales assistant) is required`);
   profile.contacts ??= [];
   return profile;
 }
