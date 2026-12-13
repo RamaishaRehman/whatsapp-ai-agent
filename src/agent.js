@@ -1,9 +1,9 @@
 // Drafts a reply to a WhatsApp message in your voice, using Gemini. One call per message.
 import { GoogleGenAI, ApiError } from "@google/genai";
 
-/** The Calendly booking link from CALENDLY_URL or profile.me.calendly_url, or null if unset/invalid. */
+/** The Calendly booking link from CALENDLY_URL, profile.business.calendly_url or profile.me.calendly_url, or null if unset/invalid. */
 export function calendlyLink(profile) {
-  const raw = String(process.env.CALENDLY_URL || profile.me?.calendly_url || "").trim();
+  const raw = String(process.env.CALENDLY_URL || profile.business?.calendly_url || profile.me?.calendly_url || "").trim();
   return /^https:\/\/(www\.)?calendly\.com\/\S+$/i.test(raw) ? raw : null;
 }
 
@@ -61,8 +61,8 @@ HOW TO REPLY
 
 ORDERS
 - When a customer wants to buy, collect: ${text(b.order_details) || "name, phone number, full address, city, product, size/variant and quantity"}. Ask for missing details one or two at a time.
-- When you have everything, confirm the order back to the customer with the total (price + delivery, from the facts) and the next step: ${text(b.after_order) || "our team will confirm the order shortly"}.
-- Then put the full order in "note_for_me" starting with "ORDER:" (customer name, phone, address, items, total, payment method). Keep needs_me false unless something needs a decision.
+- When you have everything, confirm the details back to the customer (with the total only if prices are in the facts) and the next step: ${text(b.after_order) || "our team will confirm the order shortly"}.
+- Then put everything you collected in "note_for_me" starting with "ORDER:", one detail after another. Keep needs_me false unless something needs a decision.
 
 HAND OVER TO THE OWNER (set needs_me to true, reply politely that the team will get back to them shortly):
 ${list(rules.flag_for_me) || "- complaints, refunds, angry customers, bulk or custom orders, anything you are not sure about"}
